@@ -14,16 +14,30 @@ import edu.wpi.first.math.trajectory.Trajectory;
 import edu.wpi.first.math.trajectory.TrajectoryConfig;
 import edu.wpi.first.math.trajectory.TrajectoryGenerator;
 import edu.wpi.first.wpilibj.XboxController;
-import edu.wpi.first.wpilibj.PS4Controller.Button;
 import frc.robot.Constants.AutoConstants;
 import frc.robot.Constants.DriveConstants;
 import frc.robot.Constants.OIConstants;
+import frc.robot.commands.DriveToNote;
+import frc.robot.commands.FeedCenterCmd;
+import frc.robot.commands.FulcrumCmd;
+import frc.robot.commands.IntakeCmd;
+import frc.robot.commands.IntakeCmd2;
+import frc.robot.subsystems.Climb;
 import frc.robot.subsystems.DriveSubsystem;
+import frc.robot.subsystems.Feeder;
+import frc.robot.subsystems.Fulcrum;
+import frc.robot.subsystems.Intake;
+import frc.robot.subsystems.Launcher;
+import frc.robot.subsystems.Leds;
+import frc.robot.subsystems.NoteLimeLight;
+import frc.utils.Position;
+import frc.utils.RobotStatus;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.InstantCommand;
 import edu.wpi.first.wpilibj2.command.RunCommand;
 import edu.wpi.first.wpilibj2.command.SwerveControllerCommand;
 import edu.wpi.first.wpilibj2.command.button.JoystickButton;
+import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
 import java.util.List;
 
 /*
@@ -35,9 +49,18 @@ import java.util.List;
 public class RobotContainer {
   // The robot's subsystems
   private final DriveSubsystem m_robotDrive = new DriveSubsystem();
+  private final Intake intake = new Intake();
 
+  private final Fulcrum fulcrum = new Fulcrum();
+  private final Launcher launcher = new Launcher();
+  public static final Feeder feeder = new Feeder();
+public static final Leds leds = new Leds();
+  private final Climb climb = new Climb();
+  private final NoteLimeLight noteLimeLight = new NoteLimeLight();
+  
   // The driver's controller
-  XboxController m_driverController = new XboxController(OIConstants.kDriverControllerPort);
+  CommandXboxController m_driverController = new CommandXboxController(OIConstants.kDriverControllerPort);
+  CommandXboxController operatorController = new CommandXboxController(OIConstants.kOperatorControllerPort);
 
   /**
    * The container for the robot. Contains subsystems, OI devices, and commands.
@@ -52,11 +75,21 @@ public class RobotContainer {
         // Turning is controlled by the X axis of the right stick.
         new RunCommand(
             () -> m_robotDrive.drive(
-                -MathUtil.applyDeadband(m_driverController.getLeftY(), OIConstants.kDriveDeadband),
-                -MathUtil.applyDeadband(m_driverController.getLeftX(), OIConstants.kDriveDeadband),
-                -MathUtil.applyDeadband(m_driverController.getRightX(), OIConstants.kDriveDeadband),
+                -MathUtil.applyDeadband(m_driverController.getLeftY(), OIConstants.kDriveDeadband)* DriveConstants.kMaxSpeedMetersPerSecond,
+                -MathUtil.applyDeadband(m_driverController.getLeftX(), OIConstants.kDriveDeadband)* DriveConstants.kMaxSpeedMetersPerSecond,
+                -MathUtil.applyDeadband((m_driverController.getRightTriggerAxis()
+                    - m_driverController.getLeftTriggerAxis()), OIConstants.kDriveDeadband)* DriveConstants.kMaxAngularSpeed,
                 true),
             m_robotDrive));
+
+//  fulcrum.setDefaultCommand(
+//         new RunCommand(
+//             () -> fulcrum.manualFulcrum(
+//                 -MathUtil.applyDeadband(operatorController.getLeftY(), OIConstants.kDriveDeadband)),
+//             fulcrum));
+
+
+//  fulcrum.setDefaultCommand(new RunCommand(() -> fulcrum.manualFulcrum(-MathUtil.applyDeadband(operatorController.getLeftY(), OIConstants.kDriveDeadband)),fulcrum));
   }
 
   /**
@@ -69,16 +102,77 @@ public class RobotContainer {
    * {@link JoystickButton}.
    */
   private void configureButtonBindings() {
-    new JoystickButton(m_driverController, Button.kR1.value)
-        .whileTrue(new RunCommand(
-            () -> m_robotDrive.setX(),
+    m_driverController.a().whileTrue(
+        new RunCommand(
+            () -> m_robotDrive.drive(
+                -MathUtil.applyDeadband(m_driverController.getLeftY(), OIConstants.kDriveDeadband)* DriveConstants.kMaxSpeedMetersPerSecond,
+                -MathUtil.applyDeadband(m_driverController.getLeftX(), OIConstants.kDriveDeadband)* DriveConstants.kMaxSpeedMetersPerSecond,
+                -MathUtil.applyDeadband((m_driverController.getRightTriggerAxis()
+                    - m_driverController.getLeftTriggerAxis()), OIConstants.kDriveDeadband)* DriveConstants.kMaxAngularSpeed,
+                true),
             m_robotDrive));
+    // m_driverController.a().onTrue(new InstantCommand(() -> leds.setRobotStatus(RobotStatus.ROBOT_CENTRIC), leds));
+    // m_driverController.a().onFalse(new InstantCommand(() -> leds.setRobotStatus(leds.getPrevRobotStatus()), leds));
 
-    new JoystickButton(m_driverController, XboxController.Button.kStart.value)
-        .onTrue(new InstantCommand(
-            () -> m_robotDrive.zeroHeading(),
-            m_robotDrive));
+    m_driverController.start().onTrue(new InstantCommand(() -> m_robotDrive.zeroHeading()));
+    //m_driverController.back().onTrue(new InstantCommand(() -> m_robotDrive.restOdomWithCamData()));
+    m_driverController.leftBumper().whileTrue(
+        new RunCommand(
+            () -> climb.manualAll(-MathUtil.applyDeadband(m_driverController.getRightY(), OIConstants.kDriveDeadband),
+                -MathUtil.applyDeadband(m_driverController.getRightX(), OIConstants.kDriveDeadband)),
+            climb));
+    // m_driverController.leftBumper().onTrue(new InstantCommand(() -> leds.setRobotStatus(RobotStatus.CLIMB), leds));
+    // m_driverController.leftBumper()
+        // .onFalse(new InstantCommand(() -> leds.setRobotStatus(leds.getPrevRobotStatus()), leds));
+
+    m_driverController.x().whileTrue(
+        new DriveToNote(m_robotDrive, noteLimeLight).raceWith(new IntakeCmd(intake, feeder))
+    );
+    
+    m_driverController.povUp().onTrue(new InstantCommand(() -> fulcrum.trimUp(), fulcrum));
+    m_driverController.povDown().onTrue(new InstantCommand(() -> fulcrum.trimDown(), fulcrum));
+    m_driverController.povLeft().onTrue(new InstantCommand(() -> fulcrum.resetTrim(), fulcrum));
+    // m_driverController.y().whileTrue(new RunCommand(()-> m_robotDrive.AutoAimTriangle(
+    //     -MathUtil.applyDeadband(m_driverController.getLeftY(), OIConstants.kDriveDeadband)* DriveConstants.kMaxSpeedMetersPerSecond, 
+    //     -MathUtil.applyDeadband(m_driverController.getLeftX(), OIConstants.kDriveDeadband)* DriveConstants.kMaxSpeedMetersPerSecond), 
+    //     m_robotDrive));
+    
+    operatorController.a()
+        .whileTrue(new FulcrumCmd(Position.INTAKE, fulcrum, false).alongWith(new IntakeCmd2(intake, feeder, fulcrum)).alongWith(new RunCommand(() -> launcher.stopLauncher() , launcher) )).onFalse(new RunCommand(() -> feeder.stopAll(), feeder).alongWith(new RunCommand(() -> intake.intakeStop(), intake)));
+    // operatorController.b().onTrue(new ShootCmd(launcher, feeder));
+    operatorController.b().onTrue(new RunCommand(() -> launcher.lancherMaxSpeed(), launcher));
+    operatorController.x().onTrue(new RunCommand(() -> launcher.stopAll(), launcher))
+        .onTrue(new RunCommand(() -> feeder.stopAll(), feeder))
+        .onTrue(new RunCommand(() -> intake.intakeStop(), intake));
+    operatorController.y().whileTrue(new RunCommand(() -> intake.outtake(), intake)).whileFalse(new RunCommand(()->intake.intakeStop(), intake));
+    operatorController.rightBumper().whileTrue(new RunCommand(() -> feeder.feed(), feeder)) .whileFalse (new RunCommand(()-> feeder.stopAll(), feeder));
+    operatorController.leftBumper().whileTrue(new RunCommand(() -> feeder.reversefeed(), feeder)) .whileFalse (new RunCommand(()-> feeder.stopAll(), feeder));
+
+    // operatorController.start().whileTrue(new FeedCenterCmd(feeder)).whileFalse (new RunCommand(()-> feeder.stopAll(), feeder));
+
+
+    operatorController.back().whileTrue(new RunCommand(() -> fulcrum.autoAim(), fulcrum))
+        .whileTrue(new RunCommand(() -> launcher.launcherAutoSpeed(), launcher))
+        // .onTrue(new InstantCommand(() -> leds.setRobotStatus(RobotStatus.TARGET_LOCK), leds))
+        // .onFalse(new InstantCommand(() -> leds.setRobotStatus(leds.getPrevRobotStatus()), leds))
+        .onFalse(new RunCommand(() -> launcher.resumeLauncher(), launcher));
+
+
+    
+    fulcrum.setDefaultCommand(new RunCommand(() -> fulcrum.manualFulcrum(-MathUtil.applyDeadband(operatorController.getLeftY(), OIConstants.kDriveDeadband)),fulcrum));
+
+
+
+    operatorController.rightTrigger().onTrue(new RunCommand(() -> launcher.lancherBloop(m_robotDrive.getVelocity()), launcher)).onFalse (new RunCommand(()-> launcher.stopAll(), launcher));
+    // operatorController.x().onTrue(new InstantCommand(() -> leds.setRobotStatus(RobotStatus.ROBOT_CENTRIC), leds));
+    
+
+
+
+    // new JoystickButton(operatorController, GamePadButtons.Start)
+    // .whileTrue(new InstantCommand(driveTrain::resetAll, driveTrain));
   }
+  
 
   /**
    * Use this to pass the autonomous command to the main {@link Robot} class.

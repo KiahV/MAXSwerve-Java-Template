@@ -35,14 +35,15 @@ public final class Configs {
 
             turningConfig
                     .idleMode(IdleMode.kBrake)
-                    .smartCurrentLimit(20);
+                    .smartCurrentLimit(20)
+                    .inverted(true);
 
             turningConfig.absoluteEncoder
                     // Invert the turning encoder, since the output shaft rotates in the opposite
                     // direction of the steering motor in the MAXSwerve Module.
                     .inverted(true)
-                    .positionConversionFactor(turningFactor) // radians
-                    .velocityConversionFactor(turningFactor / 60.0) // radians per second
+                    .positionConversionFactor(ModuleConstants.kTurningEncoderPositionFactor)
+                    .velocityConversionFactor(ModuleConstants.kTurningEncoderVelocityFactor) // radians per second
                     // This applies to REV Through Bore Encoder V2 (use REV_ThroughBoreEncoder for V1):
                     .apply(AbsoluteEncoderConfig.Presets.REV_ThroughBoreEncoderV2);
 
